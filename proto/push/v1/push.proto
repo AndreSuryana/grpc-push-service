@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package push.v1;
+
+option go_package = "com.github/AndreSuryana/grpc-push-service/backend/api/push/v1;pushv1";
+
+option java_multiple_files = true;
+option java_package = "com.andresuryana.push.v1";
+option java_outer_classname = "PushProto";
+
+// ========================
+// Main Push Service
+// ========================
+
+service PushService {
+  // Register a device before opening a streaming session
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+
+  // Long-lived bidirectional stream for pushes, acks, and heartbeats
+  rpc Stream(stream ClientEvent) returns (stream ServerEvent);
+}
+
+// ========================
+// Device Registration
+// ========================
+
+message RegisterRequest {
+  string device_id = 1;               // Unique identifier of the device
+  string device_token = 2;            // Device-level authentication token (not user-specific)
+  map<string, string> metadata = 3;   // Optional extra info (e.g., app_version, os_version)
+}
+
+message RegisterResponse {
+  string session_id = 1;              // Session ID for the registered device
+  int64 heartbeat_interval = 2;       // Recommended heartbeat interval (ms)
+  RegisterStatus status = 3;          // Result of registration
+}
+
+enum RegisterStatus {
+  SUCCESS = 0;
+  INVALID_TOKEN = 1;
+  ALREADY_REGISTERED = 2;
+  UNKNOWN_ERROR = 3;
+}
+
+// ========================
+// Event Streaming
+// ========================
+
+// Client -> Server
+message ClientEvent {
+  oneof event {
+    Ack ack = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+// Server -> Client
+message ServerEvent {
+  oneof event {
+    PushMessage push = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+message Ack {
+  string message_id = 1;              // ID of push message being acknowledged
+}
+
+message Heartbeat {
+  int64 timestamp = 1;                // Epoch (ms)
+}
+
+message PushMessage {
+  string message_id = 1;              // Unique ID
+  string title = 2;                   // Used for default behavior, show notification
+  string text = 3;                    // Used for default behavior, show notification
+  TargetApp target = 4;               // Which app should receive it
+  int64 scheduled_time = 5;           // Epoch (ms), optional: 0 = send immediately 
+  int32 priority = 6;                 // Higher = sooner delivery
+  int64 ttl = 7;                      // Optional: how long message is valid (ms)
+  map<string, string> data = 8;       // Additional key/value data
+}
+
+message TargetApp {
+  string package = 1;                 // Application package name
+  string min_version = 2;             // Optional, minimum version accepted
+  string max_version = 3;             // Optional, maximum version accepted
+}
